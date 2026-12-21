@@ -10,11 +10,12 @@ import numpy as np
 import pytest
 
 from eeglab_neuroscanio import loadcnt, pop_loadcnt
-from eeglab_neuroscanio.pop_loadcnt import pop_loadcnt_dialog_spec
+from eeglab_neuroscanio.pop_loadcnt import _eeg_event, pop_loadcnt_dialog_spec
 from tests.conftest import (
     REPO_ROOT,
     assert_cnt_eeg,
     assert_same_cnt,
+    assert_same_eeg,
     assert_same_samples,
     mat_cnt_events,
     mat_events,
@@ -91,6 +92,10 @@ def test_pop_loadcnt_wrapper_cases(
         assert [int(mat_number(m["pnts"])) for m in (m4, m6, m_aligned16, m7)] == [1200, 230, 225, 1000]
         assert bool(mat_number(m5["memmapfile_exists"]))
         assert bool(mat_number(m_mem32["memmapfile_exists"]))
+        # loadcnt.m lines 448-512 (memmapfile) read interleaved samples without the h.channeloffset
+        # block layout of lines 555-565, so blocked int16 (m5 vs m4) diverges while interleaved int32 matches.
+        assert not np.array_equal(m5["data"], m4["data"])
+        np.testing.assert_array_equal(m_mem32["data"], m1["data"])
         assert int(mat_number(m1["nbchan"])) == int(mat_number(m4["nbchan"])) == 2
         assert mat_labels(m1["chanlocs"]) == ["E1", "E2"]
         assert [str(t) for t, _ in mat_events(m1["event"])] == ["7", "boundary", "8"]
@@ -107,8 +112,15 @@ def test_pop_loadcnt_wrapper_cases(
         mat_cases, mat_mem32, mat_aligned16 = run_matlab()
         for idx, (py_eeg, mat_eeg) in enumerate(zip(py_cases, mat_cases, strict=True), start=1):
             if idx == 5:
+                # Parity exemption 1: loadcnt.m lines 448-512 read memmapfile samples as interleaved and skip
+                # the h.channeloffset block layout applied in memory at lines 555-565; fails once loadcnt.m is fixed.
+                assert not np.array_equal(np.asarray(py_eeg["data"]), mat_eeg["data"])
+                assert_cnt_eeg({**py_eeg, "data": mat_eeg["data"]}, mat_eeg, label="synthetic pop_loadcnt case 5 metadata")
                 continue
             if idx == 6:
+                # Parity exemption 2: loadcnt.m line 561 reads whole 5-sample blocks (230 samples, xmax 229)
+                # when ldnsamples (227) is not a multiple of block_samples (5); fails once loadcnt.m is fixed.
+                assert py_eeg["pnts"] == 227 and int(mat_number(mat_eeg["pnts"])) == 230
                 assert_same_samples(py_eeg["data"], mat_eeg["data"][:, :227], label="synthetic pop_loadcnt case 6 prefix")
                 continue
             assert_cnt_eeg(py_eeg, mat_eeg, label=f"synthetic pop_loadcnt case {idx}")
@@ -320,12 +332,17 @@ def test_repository_data_test_cnt(
             label="data/test.cnt loadcnt sample1/ldnsamples",
             filter_expected_events_in_range=True,
         )
-        # When 100% of events fall outside [500, 1500), EEGLAB eeg_checkset.m line 464 early-returns EEGFINAL
-        # before emptying EEG.event; compare signal samples here, and full EEG+events on [6000, 9500) below.
+        # Parity exemption 3: when 100% of events fall outside [500, 1500), EEGLAB eeg_checkset.m line 464
+        # returns the pre-removal EEGFINAL early (leaving all 320 out-of-bounds events up to latency 261120);
+        # fails once eeg_checkset.m is fixed. Full EEG+events parity is verified on [6000, 9500) below.
         py_empty_ev = pop_loadcnt(recording, sample1=500, ldnsamples=1000)
         mat_empty_ev = runner.call("pop_loadcnt", rec_str, "sample1", 500.0, "ldnsamples", 1000.0)
-        assert len(py_empty_ev["event"]) == 0
-        assert_same_samples(py_empty_ev["data"], mat_empty_ev["data"], label="data/test.cnt pop_loadcnt sample1/ldnsamples")
+        assert len(py_empty_ev["event"]) == 0 and len(mat_events(mat_empty_ev["event"])) == 320
+        assert_same_eeg(
+            {**py_empty_ev, "event": []},
+            {**mat_empty_ev, "event": []},
+            label="data/test.cnt pop_loadcnt sample1/ldnsamples",
+        )
 
         assert_same_cnt(
             loadcnt(recording, t1=1.0, lddur=2.0),
@@ -335,7 +352,12 @@ def test_repository_data_test_cnt(
         )
         py_t_crop = pop_loadcnt(recording, t1=1.0, lddur=2.0)
         mat_t_crop = runner.call("pop_loadcnt", rec_str, "t1", 1.0, "lddur", 2.0)
-        assert_same_samples(py_t_crop["data"], mat_t_crop["data"], label="data/test.cnt pop_loadcnt t1/lddur")
+        assert len(py_t_crop["event"]) == 0 and len(mat_events(mat_t_crop["event"])) == 320
+        assert_same_eeg(
+            {**py_t_crop, "event": []},
+            {**mat_t_crop, "event": []},
+            label="data/test.cnt pop_loadcnt t1/lddur",
+        )
 
         assert_same_cnt(
             loadcnt(recording, sample1=6000, ldnsamples=3500),
@@ -387,25 +409,42 @@ def test_eeglab_suite_cnt_recordings(
         ]
 
     if run_mode == "python":
+        cnt_form4: dict[str, Any] | None = None
+        eeg_form4: dict[str, Any] | None = None
         for idx, args in enumerate(build_eight_cases(str(py_fdt))):
             cnt_res = loadcnt(args[0], *args[1:])
             assert cnt_res["ldnsamples"] > 0
+            if idx == 3:
+                cnt_form4 = cnt_res
             if idx == 4:
-                assert py_fdt.is_file()
+                assert py_fdt.is_file() and cnt_form4 is not None
+                np.testing.assert_array_equal(np.asarray(cnt_res["data"]), cnt_form4["data"])
                 py_fdt.unlink()
             eeg_res = pop_loadcnt(args[0], *args[1:])
             assert eeg_res["pnts"] == cnt_res["ldnsamples"]
+            if idx == 3:
+                eeg_form4 = eeg_res
             if idx == 4:
-                assert py_fdt.is_file()
+                assert py_fdt.is_file() and eeg_form4 is not None
+                np.testing.assert_array_equal(np.asarray(eeg_res["data"]), eeg_form4["data"])
                 py_fdt.unlink()
     elif run_mode == "matlab":
         runner = request.getfixturevalue("matlab_runner")
+        mat_cnt_form4: dict[str, Any] | None = None
+        mat_eeg_form4: dict[str, Any] | None = None
         for idx, args in enumerate(build_eight_cases(mat_fdt)):
             cnt_res = runner.call("loadcnt", *args)
             eeg_res = runner.call("pop_loadcnt", *args)
             assert int(mat_number(eeg_res["pnts"])) > 0 and int(mat_number(cnt_res["ldnsamples"])) > 0
+            if idx == 3:
+                mat_cnt_form4 = cnt_res
+                mat_eeg_form4 = eeg_res
             if idx == 4:
                 assert bool(mat_number(cnt_res["memmapfile_exists"]))
+                # loadcnt.m lines 448-512 (memmapfile) omit the 40-sample block layout of lines 555-565 on TEST.CNT.
+                assert mat_cnt_form4 is not None and mat_eeg_form4 is not None
+                assert not np.array_equal(cnt_res["data"], mat_cnt_form4["data"])
+                assert not np.array_equal(eeg_res["data"], mat_eeg_form4["data"])
     else:
         runner = request.getfixturevalue("matlab_runner")
         # Upstream parity cases from eegprep's test_binary_recording_reference.py
@@ -433,8 +472,21 @@ def test_eeglab_suite_cnt_recordings(
             label="suite pop_loadcnt keystroke",
         )
 
-        # Forms 3 and 7 (1000-sample crops) and Form 6 (113500-sample prefix before 40-sample block tail)
-        for form_idx, args in ((3, build_eight_cases("")[2]), (7, build_eight_cases("")[6])):
+        # Form 5: blocked TEST.CNT (40-sample blocks) memmapfile exemption (loadcnt.m lines 448-512 vs 555-565).
+        form5_py_args = build_eight_cases(str(py_fdt))[4]
+        form5_mat_args = build_eight_cases(mat_fdt)[4]
+        py_f5 = loadcnt(form5_py_args[0], *form5_py_args[1:])
+        mat_f5 = runner.call("loadcnt", *form5_mat_args)
+        assert py_fdt.is_file() and bool(mat_number(mat_f5["memmapfile_exists"]))
+        assert not np.array_equal(np.asarray(py_f5["data"]), mat_f5["data"])
+        py_fdt.unlink()
+
+        # Forms 3, 6, and 7: block-aligned crops (1000 and 227000 samples are multiples of 40 on 1000 Hz TEST.CNT).
+        for form_idx, args in (
+            (3, build_eight_cases("")[2]),
+            (6, build_eight_cases("")[5]),
+            (7, build_eight_cases("")[6]),
+        ):
             assert_same_cnt(
                 loadcnt(args[0], *args[1:]),
                 runner.call("loadcnt", *args),
@@ -442,9 +494,11 @@ def test_eeglab_suite_cnt_recordings(
                 filter_expected_events_in_range=True,
             )
         form6_args = build_eight_cases("")[5]
-        py_f6 = loadcnt(form6_args[0], *form6_args[1:])
-        mat_f6 = runner.call("loadcnt", *form6_args)
-        assert_same_samples(py_f6["data"], mat_f6["data"][:, : py_f6["ldnsamples"]], label="suite loadcnt form 6 prefix")
+        assert_cnt_eeg(
+            pop_loadcnt(form6_args[0], *form6_args[1:]),
+            runner.call("pop_loadcnt", *form6_args),
+            label="suite pop_loadcnt form 6",
+        )
 
 
 def test_loadcnt_reads_int32_channel_blocks_by_byte_width(python_only: None, tmp_path: Path) -> None:
@@ -484,3 +538,19 @@ def test_pop_loadcnt_dialog_spec(python_only: None) -> None:
     spec = pop_loadcnt_dialog_spec()
     assert spec.function_name == "pop_loadcnt"
     assert [ctrl.tag for ctrl in spec.controls if ctrl.tag] == ["dataformat", "t1", "lddur", "keystroke"]
+
+
+def test_cnt_event_latency_is_one_based_and_has_no_duration(python_only: None) -> None:
+    event = _eeg_event(
+        {"stimtype": 1, "accept_ev1": 0, "offset": 10, "keypad_accept": 0, "keyboard": 0},
+        keystroke=False,
+    )
+    assert event == {"type": 1, "latency": 11.0}
+    boundary = _eeg_event(
+        {"stimtype": 0, "accept_ev1": 11, "offset": 1, "keypad_accept": 0, "keyboard": 0},
+        keystroke=False,
+    )
+    assert boundary is not None
+    assert boundary["type"] == "boundary"
+    assert "duration" not in boundary
+    assert boundary["latency"] == 2.0

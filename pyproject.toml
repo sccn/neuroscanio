@@ -34,4 +34,5 @@ packages = ["eeglab_neuroscanio"]
 eeglab_neuroscanio = ["eeglab_plugin.json", "help/*.md"]
 
 [tool.pytest.ini_options]
+pythonpath = ["."]
 testpaths = ["tests"]
