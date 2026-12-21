@@ -1,0 +1,30 @@
+{
+  "manifest_version": 1,
+  "name": "neuroscanio",
+  "display_name": "neuroscanio",
+  "description": "Import Neuroscan .CNT and .EEG binary recordings.",
+  "functions": [
+    {
+      "name": "pop_loadcnt",
+      "target": "eeglab_neuroscanio.pop_loadcnt:pop_loadcnt",
+      "menu": ["File", "Import data"],
+      "label": "From Neuroscan .CNT file",
+      "kind": "import"
+    },
+    {
+      "name": "pop_loadeeg",
+      "target": "eeglab_neuroscanio.pop_loadeeg:pop_loadeeg",
+      "menu": ["File", "Import data"],
+      "label": "From Neuroscan .EEG file",
+      "kind": "import"
+    },
+    {
+      "name": "loadcnt",
+      "target": "eeglab_neuroscanio.loadcnt:loadcnt"
+    },
+    {
+      "name": "loadeeg",
+      "target": "eeglab_neuroscanio.loadeeg:loadeeg"
+    }
+  ]
+}

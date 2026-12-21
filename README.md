@@ -1,4 +1,16 @@
 # Neuroscan-io
+
+This repository distributes the `neuroscanio` plugin (version 1.8) for both platforms:
+
+* **EEGLAB (MATLAB)**: the `.m` files at the root of this repository (`eegplugin_neuroscanio.m`, `loadcnt.m`, `pop_loadcnt.m`, `loadeeg.m`, `pop_loadeeg.m`, `loaddat.m`, `pop_loaddat.m`, `pop_importev2.m`, `loadavg.m`, and `writecnt.m`).
+* **EEGPrep (Python)**: the `eeglab_neuroscanio` package on PyPI (`pip install eeglab_neuroscanio`), providing `loadcnt`, `pop_loadcnt`, `loadeeg`, and `pop_loadeeg` with menu entries under `File > Import data`. In version 1.8, `loaddat`, `pop_loaddat`, `pop_importev2`, `loadavg`, and `writecnt` remain MATLAB only.
+
+```python
+from eeglab_neuroscanio import loadcnt, loadeeg, pop_loadcnt, pop_loadeeg
+
+EEG = pop_loadcnt("recording.cnt")
+```
+
 Import .CNT, .EEG Neuroscan binary files as well as Neuroscan epoch file (.DAT) and Neuroscan event files (.EV2) into EEGLAB. There are also functions to import Neuroscan ASCII (text) location files from the command line as well as a beta function to export continuous CNT files from the command line.	
 
 Note: In our experience, importing Neuroscan files is not an easy matter and no universal read function may exist. We include some other old tools below and hope they might help. Most of the documentation below is from 2002 but we included it as it might still be relevant for some researchers.
