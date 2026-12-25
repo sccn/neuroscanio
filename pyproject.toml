@@ -1,0 +1,38 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "eeglab_neuroscanio"
+version = "1.8"
+description = "Import Neuroscan .CNT and .EEG binary recordings into EEGPrep (Python version of the EEGLAB neuroscanio plugin)"
+readme = "README.md"
+requires-python = ">=3.12"
+license = "GPL-3.0-or-later"
+license-files = ["LICENSE"]
+authors = [{ name = "Arnaud Delorme", email = "eeglab@sccn.ucsd.edu" }]
+dependencies = [
+  "eegprep>=0.6.0",
+  "numpy",
+]
+
+[project.optional-dependencies]
+test = ["pytest", "scipy"]
+
+[project.urls]
+Repository = "https://github.com/sccn/neuroscanio"
+
+# The manifest EEGPrep reads to add the plugin's menus and functions.
+[project.entry-points."eeglab.plugins"]
+neuroscanio = "eeglab_neuroscanio:eeglab_plugin.json"
+
+# The MATLAB plugin sits at the root of this repository: name the Python package explicitly.
+[tool.setuptools]
+packages = ["eeglab_neuroscanio"]
+
+[tool.setuptools.package-data]
+eeglab_neuroscanio = ["eeglab_plugin.json", "help/*.md"]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]

@@ -1,0 +1,7 @@
+include LICENSE README.md pyproject.toml
+recursive-include eeglab_neuroscanio *.py *.json *.md
+prune data
+prune example_locs
+prune tests
+prune .github
+global-exclude *.m *.asv *.fdt *.pyc __pycache__

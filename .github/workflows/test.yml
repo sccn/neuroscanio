@@ -1,0 +1,94 @@
+name: Tests
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  python:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+        eegprep: [pypi, develop]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      # Test against both the released eegprep>=0.6.0 on PyPI (what pip users get) and sccn/eegprep@develop.
+      - name: Install EEGPrep from develop when selected
+        if: matrix.eegprep == 'develop'
+        run: python -m pip install "eegprep @ git+https://github.com/sccn/eegprep@develop"
+      - run: python -m pip install -e ".[test]"
+      - run: pytest
+      - name: Check plugin discovery with eegprep-check-plugin
+        shell: bash
+        run: |
+          python - <<'PY'
+          import json
+          import shutil
+          import subprocess
+
+          exe = shutil.which("eegprep-check-plugin")
+          assert exe is not None, "eegprep-check-plugin entry point not found"
+          proc = subprocess.run([exe, "eeglab_neuroscanio", "--json"], capture_output=True, text=True)
+          lines = [ln for ln in proc.stdout.strip().splitlines() if ln.strip()]
+          if not lines:
+              raise SystemExit(f"eegprep-check-plugin produced no JSON output: {proc.stderr}")
+          report = json.loads(lines[-1])
+          print("eegprep-check-plugin:", report)
+          assert report["name"] == "eeglab_neuroscanio" and report["version"] == "1.8", report
+          allowed = ("neuroscanio", "pop_loadcnt", "pop_loadeeg", "loadcnt", "loadeeg", "from neuroscan")
+          unexpected = [
+              err for err in report.get("errors", [])
+              if not ("duplicate" in err.lower() and any(tok in err.lower() for tok in allowed))
+          ]
+          if unexpected:
+              raise SystemExit(f"Unexpected eegprep-check-plugin errors: {unexpected}")
+          PY
+      - name: The wheel and sdist hold the Python package, manifest, and help pages only
+        shell: bash
+        run: |
+          python -m pip install build
+          python -m build
+          python - <<'PY'
+          from pathlib import Path
+          import tarfile
+          from zipfile import ZipFile
+
+          (wheel,) = Path("dist").glob("*.whl")
+          (sdist,) = Path("dist").glob("*.tar.gz")
+          with ZipFile(wheel) as zf:
+              wnames = set(zf.namelist())
+              for required in (
+                  "eeglab_neuroscanio/__init__.py",
+                  "eeglab_neuroscanio/loadcnt.py",
+                  "eeglab_neuroscanio/loadeeg.py",
+                  "eeglab_neuroscanio/pop_loadcnt.py",
+                  "eeglab_neuroscanio/pop_loadeeg.py",
+                  "eeglab_neuroscanio/eeglab_plugin.json",
+                  "eeglab_neuroscanio/help/pop_loadcnt.md",
+                  "eeglab_neuroscanio/help/pop_loadeeg.md",
+                  "eeglab_neuroscanio/help/loadcnt.md",
+                  "eeglab_neuroscanio/help/loadeeg.md",
+              ):
+                  assert required in wnames, required
+              assert not any(
+                  n.startswith(("tests/", "data/", "example_locs/")) or n.endswith(".m")
+                  for n in wnames
+              ), wnames
+          with tarfile.open(sdist, "r:gz") as tf:
+              snames = tf.getnames()
+              assert not any(
+                  "/data/" in n or "/example_locs/" in n or "/tests/" in n or n.endswith(".m")
+                  for n in snames
+              ), snames
+          assert sdist.stat().st_size < 200_000, sdist.stat().st_size
+          print("Archives OK:", wheel.name, sdist.name, sdist.stat().st_size)
+          PY
