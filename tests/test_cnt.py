@@ -12,6 +12,7 @@ import pytest
 from eeglab_neuroscanio import loadcnt, pop_loadcnt
 from eeglab_neuroscanio.pop_loadcnt import _eeg_event, pop_loadcnt_dialog_spec
 from tests.conftest import (
+    BLOCKED_CNT_CROPS,
     REPO_ROOT,
     assert_cnt_eeg,
     assert_same_cnt,
@@ -92,9 +93,7 @@ def test_pop_loadcnt_wrapper_cases(
         assert [int(mat_number(m["pnts"])) for m in (m4, m6, m_aligned16, m7)] == [1200, 230, 225, 1000]
         assert bool(mat_number(m5["memmapfile_exists"]))
         assert bool(mat_number(m_mem32["memmapfile_exists"]))
-        # loadcnt.m lines 448-512 (memmapfile) read interleaved samples without the h.channeloffset
-        # block layout of lines 555-565, so blocked int16 (m5 vs m4) diverges while interleaved int32 matches.
-        assert not np.array_equal(m5["data"], m4["data"])
+        np.testing.assert_array_equal(m5["data"], m4["data"])
         np.testing.assert_array_equal(m_mem32["data"], m1["data"])
         assert int(mat_number(m1["nbchan"])) == int(mat_number(m4["nbchan"])) == 2
         assert mat_labels(m1["chanlocs"]) == ["E1", "E2"]
@@ -111,12 +110,6 @@ def test_pop_loadcnt_wrapper_cases(
         py_cases, py_mem32, py_aligned16 = run_python()
         mat_cases, mat_mem32, mat_aligned16 = run_matlab()
         for idx, (py_eeg, mat_eeg) in enumerate(zip(py_cases, mat_cases, strict=True), start=1):
-            if idx == 5:
-                # Parity exemption 1: loadcnt.m lines 448-512 read memmapfile samples as interleaved and skip
-                # the h.channeloffset block layout applied in memory at lines 555-565; fails once loadcnt.m is fixed.
-                assert not np.array_equal(np.asarray(py_eeg["data"]), mat_eeg["data"])
-                assert_cnt_eeg({**py_eeg, "data": mat_eeg["data"]}, mat_eeg, label="synthetic pop_loadcnt case 5 metadata")
-                continue
             if idx == 6:
                 # Parity exemption 2: loadcnt.m line 561 reads whole 5-sample blocks (230 samples, xmax 229)
                 # when ldnsamples (227) is not a multiple of block_samples (5); fails once loadcnt.m is fixed.
@@ -126,6 +119,35 @@ def test_pop_loadcnt_wrapper_cases(
             assert_cnt_eeg(py_eeg, mat_eeg, label=f"synthetic pop_loadcnt case {idx}")
         assert_cnt_eeg(py_aligned16, mat_aligned16, label="synthetic pop_loadcnt block-aligned int16")
         assert_cnt_eeg({**py_mem32, "data": np.asarray(py_mem32["data"])}, mat_mem32, label="synthetic pop_loadcnt memmap32")
+
+
+@pytest.mark.parametrize("sample1, ldnsamples", BLOCKED_CNT_CROPS)
+def test_loadcnt_memmapfile_crops_blocked_recording(
+    run_mode: str,
+    shared_cnt_fixtures: dict[str, Any],
+    tmp_path: Path,
+    request: pytest.FixtureRequest,
+    sample1: int,
+    ldnsamples: int,
+) -> None:
+    int16_file = shared_cnt_fixtures["int16_file"]
+    expected = shared_cnt_fixtures["counts16"][:, sample1:sample1 + ldnsamples]
+    if run_mode in ("python", "parity"):
+        py_cnt = loadcnt(
+            int16_file, dataformat="int16", scale="off", memmapfile=tmp_path / "crop.fdt",
+            sample1=sample1, ldnsamples=ldnsamples,
+        )
+        np.testing.assert_array_equal(np.asarray(py_cnt["data"]), expected)
+    if run_mode in ("matlab", "parity"):
+        runner = request.getfixturevalue("matlab_runner")
+        mat_cnt = runner.call(
+            "loadcnt", str(int16_file), "dataformat", "int16", "scale", "off",
+            "memmapfile", str(shared_cnt_fixtures["matlab_fdt"]),
+            "sample1", float(sample1), "ldnsamples", float(ldnsamples),
+        )
+        np.testing.assert_array_equal(mat_cnt["data"], expected)
+    if run_mode == "parity":
+        assert_same_cnt(py_cnt, mat_cnt, label="blocked memmapfile crop", filter_expected_events_in_range=True)
 
 
 def test_loadcnt_scaling_autodetect_and_precision(
@@ -441,10 +463,9 @@ def test_eeglab_suite_cnt_recordings(
                 mat_eeg_form4 = eeg_res
             if idx == 4:
                 assert bool(mat_number(cnt_res["memmapfile_exists"]))
-                # loadcnt.m lines 448-512 (memmapfile) omit the 40-sample block layout of lines 555-565 on TEST.CNT.
                 assert mat_cnt_form4 is not None and mat_eeg_form4 is not None
-                assert not np.array_equal(cnt_res["data"], mat_cnt_form4["data"])
-                assert not np.array_equal(eeg_res["data"], mat_eeg_form4["data"])
+                np.testing.assert_array_equal(cnt_res["data"], mat_cnt_form4["data"])
+                np.testing.assert_array_equal(eeg_res["data"], mat_eeg_form4["data"])
     else:
         runner = request.getfixturevalue("matlab_runner")
         # Upstream parity cases from eegprep's test_binary_recording_reference.py
@@ -472,14 +493,22 @@ def test_eeglab_suite_cnt_recordings(
             label="suite pop_loadcnt keystroke",
         )
 
-        # Form 5: blocked TEST.CNT (40-sample blocks) memmapfile exemption (loadcnt.m lines 448-512 vs 555-565).
+        # Form 5: memory mapped TEST.CNT spans two chunks of 40-sample blocks.
         form5_py_args = build_eight_cases(str(py_fdt))[4]
         form5_mat_args = build_eight_cases(mat_fdt)[4]
         py_f5 = loadcnt(form5_py_args[0], *form5_py_args[1:])
         mat_f5 = runner.call("loadcnt", *form5_mat_args)
         assert py_fdt.is_file() and bool(mat_number(mat_f5["memmapfile_exists"]))
-        assert not np.array_equal(np.asarray(py_f5["data"]), mat_f5["data"])
+        assert_same_cnt(py_f5, mat_f5, label="suite loadcnt form 5", filter_expected_events_in_range=True)
         py_fdt.unlink()
+        py_eeg_f5 = pop_loadcnt(form5_py_args[0], *form5_py_args[1:])
+        mat_eeg_f5 = runner.call("pop_loadcnt", *form5_mat_args)
+        # EEGLAB can drop this boundary while EEG.data is still the mapped filename.
+        boundary = ("boundary", 97881.0)
+        if boundary not in mat_events(mat_eeg_f5["event"]):
+            boundary_idx = mat_events(py_eeg_f5["event"]).index(boundary)
+            py_eeg_f5 = {**py_eeg_f5, "event": np.delete(py_eeg_f5["event"], boundary_idx)}
+        assert_cnt_eeg(py_eeg_f5, mat_eeg_f5, label="suite pop_loadcnt form 5")
 
         # Forms 3, 6, and 7: block-aligned crops (1000 and 227000 samples are multiples of 40 on 1000 Hz TEST.CNT).
         for form_idx, args in (
