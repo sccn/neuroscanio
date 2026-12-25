@@ -43,7 +43,7 @@ jobs:
               raise SystemExit(f"eegprep-check-plugin produced no JSON output: {proc.stderr}")
           report = json.loads(lines[-1])
           print("eegprep-check-plugin:", report)
-          assert report["name"] == "eeglab_neuroscanio" and report["version"] == "1.8", report
+          assert report["name"] == "eeglab_neuroscanio" and report["version"] == "1.9", report
           allowed = ("neuroscanio", "pop_loadcnt", "pop_loadeeg", "loadcnt", "loadeeg", "from neuroscan")
           unexpected = [
               err for err in report.get("errors", [])

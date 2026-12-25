@@ -30,7 +30,7 @@
 
 function vers = eegplugin_neuroscanio(fig, trystrs, catchstrs)
 
-vers = 'neuroscanio1.8';
+vers = 'neuroscanio1.9';
 if nargin < 3
     error('eegplugin_neuroscanio requires 3 arguments');
 end

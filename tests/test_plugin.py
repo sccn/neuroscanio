@@ -57,7 +57,7 @@ def test_installed_plugin_is_discovered_by_eegprep(python_only: None) -> None:
 
     assert record is not None and record.status == ExtensionStatus.INSTALLED, record and record.errors
     assert record.spec is not None
-    assert record.spec.version == metadata.version("eeglab_neuroscanio") == "1.8"
+    assert record.spec.version == metadata.version("eeglab_neuroscanio") == "1.9"
     assert [(menu.path, menu.label, menu.action) for menu in record.spec.menus] == [
         (("File", "Import data"), "From Neuroscan .CNT file", "pop_loadcnt"),
         (("File", "Import data"), "From Neuroscan .EEG file", "pop_loadeeg"),
