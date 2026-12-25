@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "eeglab_neuroscanio"
-version = "1.8"
+version = "1.9"
 description = "Import Neuroscan .CNT and .EEG binary recordings into EEGPrep (Python version of the EEGLAB neuroscanio plugin)"
 readme = "README.md"
 requires-python = ">=3.12"

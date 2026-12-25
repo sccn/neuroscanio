@@ -1,9 +1,9 @@
 # Neuroscan-io
 
-This repository distributes the `neuroscanio` plugin (version 1.8) for both platforms:
+This repository distributes the `neuroscanio` plugin (version 1.9) for both platforms:
 
 * **EEGLAB (MATLAB)**: the `.m` files at the root of this repository (`eegplugin_neuroscanio.m`, `loadcnt.m`, `pop_loadcnt.m`, `loadeeg.m`, `pop_loadeeg.m`, `loaddat.m`, `pop_loaddat.m`, `pop_importev2.m`, `loadavg.m`, and `writecnt.m`).
-* **EEGPrep (Python)**: the `eeglab_neuroscanio` package on PyPI (`pip install eeglab_neuroscanio`), providing `loadcnt`, `pop_loadcnt`, `loadeeg`, and `pop_loadeeg` with menu entries under `File > Import data`. In version 1.8, `loaddat`, `pop_loaddat`, `pop_importev2`, `loadavg`, and `writecnt` remain MATLAB only.
+* **EEGPrep (Python)**: the `eeglab_neuroscanio` package on PyPI (`pip install eeglab_neuroscanio`), providing `loadcnt`, `pop_loadcnt`, `loadeeg`, and `pop_loadeeg` with menu entries under `File > Import data`. In version 1.9, `loaddat`, `pop_loaddat`, `pop_importev2`, `loadavg`, and `writecnt` remain MATLAB only.
 
 ```python
 from eeglab_neuroscanio import loadcnt, loadeeg, pop_loadcnt, pop_loadeeg
@@ -66,6 +66,9 @@ Time interval input for loadcnt function: If the imported data don't look like c
 Use the script test_response_alignement.m to test alignemtn of responses in the .dat files and responses in the CNT file (when present). 
 
 # Version history
+
+Version 1.9
+- Add the Python `eeglab_neuroscanio` plugin for EEGPrep (`loadcnt`, `pop_loadcnt`, `loadeeg`, and `pop_loadeeg`) with MATLAB parity tests
 
 Version 1.8
 - Import more information from the .dat file
