@@ -7,10 +7,9 @@
 %   filename - name of the file with extension
 %
 % Optional inputs:
-%  't1'         - start at time t1, default 0. Warning, events latency
-%                 might be innacurate (this is an open issue).
-%  'sample1'    - start at sample1, default 0, overrides t1. Warning, 
-%                 events latency might be innacurate.
+%  't1'         - start time in seconds, rounded to the nearest sample
+%                 (default 0)
+%  'sample1'    - whole sample number counted from 0, overrides t1
 %  'lddur'      - duration of segment to load, default = whole file
 %  'ldnsamples' - number of samples to load, default = whole file, 
 %                 overrides lddur
@@ -393,11 +392,15 @@ end
 if ~isempty(r.sample1)
    r.t1      = r.sample1/h.rate;
 else 
-   r.sample1 = r.t1*h.rate;
+   r.sample1 = round(r.t1*h.rate);
+end
+if r.t1 < 0 || ~isfinite(r.sample1) || r.sample1 ~= round(r.sample1)
+    fclose(fid);
+    error('loadcnt:InvalidStart', 'loadcnt: the start must be a whole number of samples, 0 or more');
 end
 if strcmpi(r.dataformat, 'int16')
-     startpos = r.t1*h.rate*2*h.nchannels;
-else startpos = r.t1*h.rate*4*h.nchannels;
+     startpos = r.sample1*2*h.nchannels;
+else startpos = r.sample1*4*h.nchannels;
 end
 if isempty(r.ldnsamples)
      if ~isempty(r.lddur)
@@ -437,7 +440,11 @@ if type == 'cnt'
       % while (ftell(fid) +1 < h.eventtablepos)
       %d(:,i)=fread(fid,h.nchannels,'int16');
       %end      
-      fseek(fid, startpos, 0);
+      if fseek(fid, startpos, 0) ~= 0
+          msg = ferror(fid);
+          fclose(fid);
+          error('loadcnt:SeekError', 'loadcnt: cannot move to sample %d of the recording (%s)', r.sample1, msg);
+      end
       % **** This marks the beginning of the code modified for reading 
       % large .cnt files
       
