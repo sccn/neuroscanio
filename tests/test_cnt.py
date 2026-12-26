@@ -12,11 +12,11 @@ import pytest
 from eeglab_neuroscanio import loadcnt, pop_loadcnt
 from eeglab_neuroscanio.pop_loadcnt import _eeg_event, pop_loadcnt_dialog_spec
 from tests.conftest import (
+    BLOCKED_CROPS,
     REPO_ROOT,
     assert_cnt_eeg,
     assert_same_cnt,
     assert_same_eeg,
-    assert_same_samples,
     mat_cnt_events,
     mat_events,
     mat_labels,
@@ -88,8 +88,7 @@ def test_pop_loadcnt_wrapper_cases(
         m_aligned16 = runner.call("pop_loadcnt", s16, "dataformat", "int16", "t1", 0.0, "lddur", 225.0)
 
         assert [int(mat_number(m["pnts"])) for m in (m1, m2, m3)] == [1200, 301, 1000]
-        # loadcnt.m line 561 reads whole 5-sample blocks when ldnsamples (227) is not a multiple of block_samples (5).
-        assert [int(mat_number(m["pnts"])) for m in (m4, m6, m_aligned16, m7)] == [1200, 230, 225, 1000]
+        assert [int(mat_number(m["pnts"])) for m in (m4, m6, m_aligned16, m7)] == [1200, 227, 225, 1000]
         assert bool(mat_number(m5["memmapfile_exists"]))
         assert bool(mat_number(m_mem32["memmapfile_exists"]))
         # loadcnt.m lines 448-512 (memmapfile) read interleaved samples without the h.channeloffset
@@ -117,15 +116,31 @@ def test_pop_loadcnt_wrapper_cases(
                 assert not np.array_equal(np.asarray(py_eeg["data"]), mat_eeg["data"])
                 assert_cnt_eeg({**py_eeg, "data": mat_eeg["data"]}, mat_eeg, label="synthetic pop_loadcnt case 5 metadata")
                 continue
-            if idx == 6:
-                # Parity exemption 2: loadcnt.m line 561 reads whole 5-sample blocks (230 samples, xmax 229)
-                # when ldnsamples (227) is not a multiple of block_samples (5); fails once loadcnt.m is fixed.
-                assert py_eeg["pnts"] == 227 and int(mat_number(mat_eeg["pnts"])) == 230
-                assert_same_samples(py_eeg["data"], mat_eeg["data"][:, :227], label="synthetic pop_loadcnt case 6 prefix")
-                continue
             assert_cnt_eeg(py_eeg, mat_eeg, label=f"synthetic pop_loadcnt case {idx}")
         assert_cnt_eeg(py_aligned16, mat_aligned16, label="synthetic pop_loadcnt block-aligned int16")
         assert_cnt_eeg({**py_mem32, "data": np.asarray(py_mem32["data"])}, mat_mem32, label="synthetic pop_loadcnt memmap32")
+
+
+@pytest.mark.parametrize(("sample1", "ldnsamples"), BLOCKED_CROPS)
+def test_loadcnt_returns_exact_count_on_blocked_crops(
+    run_mode: str,
+    shared_cnt_fixtures: dict[str, Any],
+    request: pytest.FixtureRequest,
+    sample1: int,
+    ldnsamples: int,
+) -> None:
+    path = str(shared_cnt_fixtures["int16_file"])
+    args = ("dataformat", "int16", "scale", "off", "sample1", float(sample1), "ldnsamples", float(ldnsamples))
+    expected = shared_cnt_fixtures["counts16"][:, sample1:sample1 + ldnsamples]
+    if run_mode == "python":
+        cnt = loadcnt(path, *args)
+    else:
+        runner = request.getfixturevalue("matlab_runner")
+        cnt = runner.call("loadcnt", path, *args)
+        if run_mode == "parity":
+            assert_same_cnt(loadcnt(path, *args), cnt, label="blocked crop", filter_expected_events_in_range=True)
+    np.testing.assert_array_equal(cnt["data"], expected)
+    assert mat_number(cnt["ldnsamples"]) == ldnsamples
 
 
 def test_loadcnt_scaling_autodetect_and_precision(
@@ -493,6 +508,13 @@ def test_eeglab_suite_cnt_recordings(
                 label=f"suite loadcnt form {form_idx}",
                 filter_expected_events_in_range=True,
             )
+        crop = ("dataformat", "int16", "sample1", 0.0, "ldnsamples", 1001.0)
+        assert_same_cnt(
+            loadcnt(int16_str, *crop),
+            runner.call("loadcnt", int16_str, *crop),
+            label="suite loadcnt TEST.CNT crop",
+            filter_expected_events_in_range=True,
+        )
         form6_args = build_eight_cases("")[5]
         assert_cnt_eeg(
             pop_loadcnt(form6_args[0], *form6_args[1:]),
