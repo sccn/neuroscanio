@@ -47,7 +47,64 @@ assert(isequal(size(EEG_ep.data), [2, 51, 2]), 'Unexpected pop_loadeeg data size
 assert(numel(EEG_ep.event) == 4, 'Expected 2 TLE and 2 RT events.');
 assert(~isempty(strfind(com_ep, 'pop_loadeeg')), 'Expected pop_loadeeg history command.');
 
+check_roundtrip(cnt_file, 'int32');
+testcases = getenv('EEGLAB_TESTCASES');
+if isempty(testcases)
+  fprintf('SKIPPED external CNT round trips and odd block size (EEGLAB_TESTCASES unset).\n');
+else
+  folder = fullfile(testcases, 'unittesting_binary', 'testfiles', 'neuroscan');
+  check_roundtrip(fullfile(folder, 'TEST32BIT_WITHEVENT.CNT'), 'int32');
+  blocked = fullfile(folder, 'TEST.CNT');
+  check_roundtrip(blocked, 'int16');
+  check_roundtrip(blocked, 'int16', 5);
+end
+
 fprintf('test_neuroscanio: PASSED\n');
+end
+
+function check_roundtrip(cnt_file, fmt, block_size)
+assert(isfile(cnt_file), 'Missing test recording: %s', cnt_file);
+opts = {'dataformat', fmt, 'precision', 'single'};
+original = loadcnt(cnt_file, opts{:});
+if nargin == 3
+  original.header.channeloffset = block_size;
+end
+fprintf('CNT round trip: %s (%s, block size %g)\n', cnt_file, fmt, original.header.channeloffset);
+tmp = [tempname '.cnt'];
+cleanup_tmp = onCleanup(@() delete_if_exists(tmp));
+writecnt(tmp, original, 'dataformat', fmt);
+copy = loadcnt(tmp, opts{:});
+assert(isequal(original.data, copy.data), 'CNT samples changed after writing %s.', cnt_file);
+assert(isequaln(original.header, copy.header), 'CNT header changed.');
+assert(isequaln(original.electloc, copy.electloc), 'CNT electrodes changed.');
+assert(isequaln(original.event, copy.event), 'CNT events changed.');
+if nargin == 2  % Changing the block size deliberately changes the file layout.
+  n = original.header.eventtablepos;
+  assert(isequal(read_prefix(cnt_file, n), read_prefix(tmp, n)), 'CNT bytes before event table changed.');
+end
+
+writecnt(tmp, copy, 'dataformat', fmt);
+second = loadcnt(tmp, opts{:});
+assert(isequal(original.data, second.data), 'CNT samples changed on second write.');
+
+if nargin == 2
+  % Whole microvolts should survive conversion to counts and back.
+  microvolts = round(original.data);
+  for precision = {'int16', 'int32'}
+    original.data = cast(microvolts, precision{1});
+    writecnt(tmp, original, 'dataformat', fmt);
+    copy = loadcnt(tmp, opts{:});
+    assert(isequal(round(copy.data), microvolts), 'CNT scaling changed %s input in %s.', precision{1}, cnt_file);
+  end
+end
+end
+
+function bytes = read_prefix(filename, n)
+fid = fopen(filename, 'r');
+assert(fid >= 0, 'Cannot open %s', filename);
+cleanup_fid = onCleanup(@() fclose(fid));
+bytes = fread(fid, n, '*uint8');
+assert(numel(bytes) == n, 'Short read from %s', filename);
 end
 
 function delete_if_exists(p)

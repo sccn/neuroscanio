@@ -112,12 +112,12 @@ else
 end
 
 %% APPEND DATA?
-%   If not, then open data for general writing
+%   CNT character fields use one byte per character, even above 127.
 if WriteOptions.append
-    fid=fopen(filename,'a+');
+    fid = fopen(filename,'a+','l','ISO-8859-1');
 %     display('Appending requested information ...');
 else
-    fid = fopen(filename,'w');
+    fid = fopen(filename,'w','l','ISO-8859-1');
 end % if WriteOptions.append
 
 
@@ -307,7 +307,11 @@ if WriteOptions.header
     fwrite(fid,h.continuoustype,'char');
     fwrite(fid,h.eventtablepos,'long');
     fwrite(fid,h.continuousseconds,'float');
-    fwrite(fid,h.channeloffset,'long');
+    channeloffset = h.channeloffset;
+    if channeloffset > 1
+        channeloffset = channeloffset*2;  % Undo loadcnt's conversion to samples
+    end
+    fwrite(fid,channeloffset,'long');
     fwrite(fid,h.autocorrectflag,'char');
     fwrite(fid,h.dcthreshold,'uchar');  % = 383H
 end % if WriteOptions.header
@@ -394,12 +398,15 @@ end
 % ----------------------------
 if strcmpi(WriteOptions.scale, 'on')
 %     disp('Scaling data .....')
+    if isinteger(dat)
+        dat = double(dat);  % Keep fractional scale factors and counts beyond the input range
+    end
     for i=1:h.nchannels
        bas=e(i).baseline;
        sen=e(i).senstivity;
        cal=e(i).calib;
-       mf=sen*(cal/204.8);
-       dat(i,:)=(dat(i,:)/mf)+bas;
+       mf=double(cast(sen*(cal/204.8), class(dat)));  % Match loadcnt's scale factor
+       dat(i,:)=round(double(dat(i,:))/mf+bas);
    end
 end
 
@@ -411,7 +418,7 @@ end
 if type == 'cnt' 
     
     if WriteOptions.data
-        channel_off = h.channeloffset/2;
+        channel_off = h.channeloffset;
   
         fseek(fid, startpos, 0);
         if channel_off <= 1
@@ -470,6 +477,10 @@ if type == 'cnt'
             
             for i=1:nevents 
                 ev2p(i).offset=((ev2p(i).offset + WriteOptions.sample1)*NBYTES*h.nchannels) +ioff; %% 2 short int end 
+                % Both event types store acceptance in the upper four bits.
+                if isfield(ev2,'accept_ev1') && ~isempty(ev2(i).accept_ev1)
+                    ev2p(i).keypad_accept = ev2(i).keypad_accept + 16*ev2(i).accept_ev1;
+                end
             end     
             ev2 = ev2p;
         end; % if ~isempty(ev2)
