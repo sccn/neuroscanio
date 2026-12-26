@@ -70,6 +70,16 @@ for k = 1:(numel(args) - 1)
   end
 end
 switch fn
+  case 'loadcnt_error'
+    res.identifier = '';
+    res.message = '';
+    try
+      loadcnt(args{:});
+    catch err
+      res.identifier = err.identifier;
+      res.message = err.message;
+    end
+
   case 'loadcnt'
     [cnt, ~] = loadcnt(args{:});
     if ischar(cnt.data)

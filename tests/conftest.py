@@ -347,6 +347,14 @@ def shared_cnt_fixtures(tmp_path_factory: pytest.TempPathFactory) -> dict[str, A
         "calibration_file": calibration_file,
         "calibration_sensitivity": sensitivity,
         "type3_file": type3_file,
+        "seek16_file": write_cnt(folder / "seek16.cnt", counts16, dataformat="int16", rate=1000, events=events, event_type=1),
+        "seek16_block_file": write_cnt(
+            folder / "seek16_block.cnt", counts16, dataformat="int16", rate=1000, block_samples=5, events=events, event_type=1
+        ),
+        "seek32_file": write_cnt(folder / "seek32.cnt", counts32, dataformat="int32", rate=1000, events=events),
+        "seek16_fdt": folder / "seek16.fdt",
+        "seek32_fdt": folder / "seek32.fdt",
+        "seek_repo_fdt": folder / "seek_repo.fdt",
         "matlab_fdt": folder / "matlab_map.fdt",
         "matlab_fdt32": folder / "matlab_map32.fdt",
         "matlab_suite_fdt": folder / "matlab_suite_map.fdt",
@@ -500,6 +508,58 @@ class MatlabBatchRunner:
             self._result_paths[key] = res_path
 
 
+# Share the exact argument tuples between the tests and the single MATLAB batch.
+def cnt_start_calls(fix: dict[str, Any]) -> list[tuple[str, tuple[Any, ...]]]:
+    i16 = (str(fix["seek16_file"]), "dataformat", "int16")
+    block = (str(fix["seek16_block_file"]), "dataformat", "int16")
+    i32 = (str(fix["seek32_file"]), "dataformat", "int32")
+    samples = ("sample1", 1005.0, "ldnsamples", 100.0)
+    seconds = ("t1", 1.005, "lddur", 0.1)
+    return [
+        ("loadcnt", (*i16, "scale", "off", *samples)),
+        ("loadcnt", (*i16, "scale", "off", *seconds)),
+        ("loadcnt", (*i32, "scale", "off", *samples)),
+        ("loadcnt", (*block, "scale", "off", *samples)),
+        ("loadcnt", (*i16, "scale", "off", *samples, "memmapfile", str(fix["seek16_fdt"]))),
+        ("loadcnt", (*i32, "scale", "off", *samples, "memmapfile", str(fix["seek32_fdt"]))),
+        ("pop_loadcnt", (*block, *seconds)),
+        ("pop_loadcnt", (*i32, *samples, "memmapfile", str(fix["seek32_fdt"]))),
+    ]
+
+
+CNT_START_ERRORS = [
+    ("sample1", 1e6, "loadcnt:SeekError"),
+    ("sample1", 10.5, "loadcnt:InvalidStart"),
+    ("sample1", -1.0, "loadcnt:InvalidStart"),
+    ("t1", -1.0, "loadcnt:InvalidStart"),
+    ("t1", -0.0001, "loadcnt:InvalidStart"),  # Would round to sample zero.
+]
+
+
+def cnt_error_args(fix: dict[str, Any], key: str, value: float) -> tuple[Any, ...]:
+    return (str(fix["seek16_file"]), "dataformat", "int16", key, value, "ldnsamples", 10.0)
+
+
+def repo_start_args(path: str, fdt: Path) -> list[tuple[Any, ...]]:
+    base = (path, "dataformat", "int32", "scale", "off")
+    samples = (*base, "sample1", 1001.0, "ldnsamples", 1000.0)
+    return [
+        samples,
+        (*samples, "memmapfile", str(fdt)),
+        (*base, "t1", 2.002, "lddur", 2.0),
+        (*base, "t1", 2.0014, "lddur", 2.0),  # 1000.7 samples rounds to 1001.
+    ]
+
+
+def suite_start_args(path: Path) -> list[tuple[int, tuple[Any, ...]]]:
+    base = (str(path), "dataformat", "int16", "scale", "off")
+    return [
+        (8040, (*base, "sample1", 8040.0, "ldnsamples", 40.0)),
+        (129040, (*base, "sample1", 129040.0, "ldnsamples", 40.0)),
+        (129040, (*base, "t1", 129.04, "lddur", 0.04)),
+    ]
+
+
 def _build_preplanned_calls(
     cnt_fix: dict[str, Any],
     eeg_fix: dict[str, Any],
@@ -605,6 +665,13 @@ def _build_preplanned_calls(
                     ("pop_loadeeg", (s_eeg.name, f"{s_eeg.parent}{os.sep}", [1, 2, 3, 4], [1, 2, 3])),
                 ]
             )
+
+    calls.extend(cnt_start_calls(cnt_fix))
+    calls.extend(("loadcnt_error", cnt_error_args(cnt_fix, key, value)) for key, value, _ in CNT_START_ERRORS)
+    if Path(repo_cnt).is_file():
+        calls.extend(("loadcnt", args) for args in repo_start_args(repo_cnt, cnt_fix["seek_repo_fdt"]))
+    if suite_root is not None and s_int16.is_file():
+        calls.extend(("loadcnt", args) for _, args in suite_start_args(s_int16))
     return calls
 
 

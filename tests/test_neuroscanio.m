@@ -27,6 +27,9 @@ EEG_crop = pop_loadcnt(cnt_file, 'sample1', 500, 'ldnsamples', 1000);
 assert(EEG_crop.pnts == 1000, 'Expected 1000 cropped samples.');
 assert(isequal(EEG_crop.data, EEG_cnt.data(:, 501:1500)), 'Cropped CNT samples mismatch.');
 
+EEG_crop = pop_loadcnt(cnt_file, 'sample1', 1001, 'ldnsamples', 1000);
+assert(isequal(EEG_crop.data, EEG_cnt.data(:, 1002:2001)), 'CNT crop at sample 1001 mismatch.');
+
 tmp_eeg = [tempname '.eeg'];
 cleanup_tmp = onCleanup(@() delete_if_exists(tmp_eeg));
 write_fixture_eeg(tmp_eeg);

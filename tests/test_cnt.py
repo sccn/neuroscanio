@@ -12,18 +12,24 @@ import pytest
 from eeglab_neuroscanio import loadcnt, pop_loadcnt
 from eeglab_neuroscanio.pop_loadcnt import _eeg_event, pop_loadcnt_dialog_spec
 from tests.conftest import (
+    CNT_START_ERRORS,
     REPO_ROOT,
     assert_cnt_eeg,
     assert_same_cnt,
     assert_same_eeg,
     assert_same_samples,
+    cnt_error_args,
+    cnt_start_calls,
     mat_cnt_events,
     mat_events,
     mat_labels,
     mat_mapping,
     mat_number,
     mat_records,
+    mat_token,
+    repo_start_args,
     require_real_recording,
+    suite_start_args,
     write_cnt,
 )
 
@@ -261,6 +267,88 @@ def test_loadcnt_int32_eof_truncation(
             py_loaded = loadcnt(int32_file, dataformat="int32", scale="off", sample1=0, ldnsamples=1500)
         mat_loaded = runner.call("loadcnt", str(int32_file), "dataformat", "int32", "scale", "off", "sample1", 0.0, "ldnsamples", 1500.0)
         assert_same_cnt(py_loaded, mat_loaded, label="int32 EOF truncation", filter_expected_events_in_range=True)
+
+
+def _check_cnt_start(
+    run_mode: str,
+    request: pytest.FixtureRequest,
+    tmp_path: Path,
+    args: tuple[Any, ...],
+    expected: np.ndarray,
+    fn: str = "loadcnt",
+) -> None:
+    # Keep Python's mapped output separate from the cached MATLAB batch.
+    label = f"{fn} {args}"
+    if run_mode != "matlab":
+        py_args = args
+        if "memmapfile" in args:
+            py_args = (*args[:-1], tmp_path / Path(args[-1]).name)
+        py = (pop_loadcnt if fn == "pop_loadcnt" else loadcnt)(*py_args)
+        py = {**py, "data": np.asarray(py["data"])}
+        if fn == "loadcnt":
+            assert_same_samples(py["data"], expected, label=label)
+        else:
+            assert py["pnts"] == 100 and mat_events(py["event"]) == [(8, 96.0)]
+    if run_mode != "python":
+        mat = request.getfixturevalue("matlab_runner").call(fn, *args)
+        if fn == "loadcnt":
+            assert_same_samples(mat["data"], expected, label=label)
+        else:
+            assert mat_number(mat["pnts"]) == 100
+            assert [(str(t), lat) for t, lat in mat_events(mat["event"])] == [("8", 96.0)]
+    if run_mode == "parity":
+        if fn == "loadcnt":
+            assert_same_cnt(py, mat, label=label, filter_expected_events_in_range=True)
+        else:
+            assert_cnt_eeg(py, mat, label=label)
+
+
+def test_loadcnt_start_positions(
+    run_mode: str, shared_cnt_fixtures: dict[str, Any], tmp_path: Path, request: pytest.FixtureRequest
+) -> None:
+    # At 1000 Hz, 1005 / 1000 * 1000 is just below 1005, even on a block boundary.
+    for fn, args in cnt_start_calls(shared_cnt_fixtures):
+        counts = shared_cnt_fixtures["counts16" if args[2] == "int16" else "counts32"]
+        _check_cnt_start(run_mode, request, tmp_path, args, counts[:, 1005:1105], fn)
+
+
+@pytest.mark.parametrize("key,value,identifier", CNT_START_ERRORS)
+def test_loadcnt_start_errors(
+    run_mode: str,
+    shared_cnt_fixtures: dict[str, Any],
+    request: pytest.FixtureRequest,
+    key: str,
+    value: float,
+    identifier: str,
+) -> None:
+    args = cnt_error_args(shared_cnt_fixtures, key, value)
+    if run_mode != "matlab":
+        with pytest.raises(ValueError):
+            loadcnt(*args)
+    if run_mode != "python":
+        result = request.getfixturevalue("matlab_runner").call("loadcnt_error", *args)
+        assert mat_token(result["identifier"]) == identifier, mat_token(result["message"])
+
+
+def test_repository_data_test_cnt_start_positions(
+    run_mode: str, shared_cnt_fixtures: dict[str, Any], tmp_path: Path, request: pytest.FixtureRequest
+) -> None:
+    recording = require_real_recording(REPO_TEST_CNT)
+    ref = np.fromfile(recording, dtype="<i4", count=34 * 1000, offset=900 + 75 * 34 + 1001 * 4 * 34)
+    expected = ref.reshape(1000, 34).T.astype(np.float32)
+    for args in repo_start_args(str(recording), shared_cnt_fixtures["seek_repo_fdt"]):
+        _check_cnt_start(run_mode, request, tmp_path, args, expected)
+
+
+def test_eeglab_suite_cnt_start_positions(
+    run_mode: str, eeglab_suite_root: Path | None, tmp_path: Path, request: pytest.FixtureRequest
+) -> None:
+    if eeglab_suite_root is None:
+        pytest.skip("eeglab_testcases Neuroscan recordings are not configured")
+    path = require_real_recording(eeglab_suite_root / "unittesting_binary/testfiles/neuroscan/TEST.CNT")
+    for start, args in suite_start_args(path):
+        ref = np.fromfile(path, dtype="<i2", count=31 * 40, offset=900 + 75 * 31 + start * 2 * 31)
+        _check_cnt_start(run_mode, request, tmp_path, args, ref.reshape(31, 40))
 
 
 def test_repository_data_test_cnt(
