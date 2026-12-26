@@ -86,6 +86,17 @@ end
 writecnt(tmp, copy, 'dataformat', fmt);
 second = loadcnt(tmp, opts{:});
 assert(isequal(original.data, second.data), 'CNT samples changed on second write.');
+
+if nargin == 2
+  % Whole microvolts should survive conversion to counts and back.
+  microvolts = round(original.data);
+  for precision = {'int16', 'int32'}
+    original.data = cast(microvolts, precision{1});
+    writecnt(tmp, original, 'dataformat', fmt);
+    copy = loadcnt(tmp, opts{:});
+    assert(isequal(round(copy.data), microvolts), 'CNT scaling changed %s input in %s.', precision{1}, cnt_file);
+  end
+end
 end
 
 function bytes = read_prefix(filename, n)

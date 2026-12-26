@@ -398,6 +398,9 @@ end
 % ----------------------------
 if strcmpi(WriteOptions.scale, 'on')
 %     disp('Scaling data .....')
+    if isinteger(dat)
+        dat = double(dat);  % Keep fractional scale factors and counts beyond the input range
+    end
     for i=1:h.nchannels
        bas=e(i).baseline;
        sen=e(i).senstivity;
