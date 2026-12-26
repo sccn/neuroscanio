@@ -390,9 +390,10 @@ end
 % number of sample to read
 % ------------------------
 if ~isempty(r.sample1)
+   r.sample1 = double(r.sample1); % avoid integer saturation in the byte offset
    r.t1      = r.sample1/h.rate;
 else 
-   r.sample1 = round(r.t1*h.rate);
+   r.sample1 = round(double(r.t1)*h.rate);
 end
 if r.t1 < 0 || ~isfinite(r.sample1) || r.sample1 ~= round(r.sample1)
     fclose(fid);

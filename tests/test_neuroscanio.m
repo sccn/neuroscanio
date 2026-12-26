@@ -30,6 +30,9 @@ assert(isequal(EEG_crop.data, EEG_cnt.data(:, 501:1500)), 'Cropped CNT samples m
 EEG_crop = pop_loadcnt(cnt_file, 'sample1', 1001, 'ldnsamples', 1000);
 assert(isequal(EEG_crop.data, EEG_cnt.data(:, 1002:2001)), 'CNT crop at sample 1001 mismatch.');
 
+cnt_crop = loadcnt(cnt_file, 'sample1', uint16(1001), 'ldnsamples', 1000);
+assert(isequal(cnt_crop.data, cnt.data(:, 1002:2001)), 'CNT crop with integer sample1 mismatch.');
+
 tmp_eeg = [tempname '.eeg'];
 cleanup_tmp = onCleanup(@() delete_if_exists(tmp_eeg));
 write_fixture_eeg(tmp_eeg);
