@@ -459,6 +459,12 @@ if type == 'cnt'
           data_block = 4000000 ;
 %           max_rows =  data_block / h.nchannels ;
           max_rows=floor(data_block / h.nchannels ); % bug 1539
+          % Keep chunk boundaries between complete channel blocks.
+          isblocked = h.channeloffset > 1;
+          if isblocked
+              block_samples = h.channeloffset/2;
+              max_rows = max(1, floor(max_rows/block_samples))*block_samples;
+          end
 
           %warning off ;
           max_written = h.nchannels * uint32(max_rows) ;
@@ -478,7 +484,14 @@ if type == 'cnt'
               end
 
               % Read data in a relatively small chunk
-              temp_dat = fread(fid, [h.nchannels to_read], r.dataformat) ;
+              if isblocked
+                  nblocks = ceil(to_read/block_samples);
+                  temp_dat = single(fread(fid, block_samples*h.nchannels*nblocks, r.dataformat));
+                  temp_dat = permute(reshape(temp_dat, block_samples, h.nchannels, nblocks), [2 1 3]);
+                  temp_dat = temp_dat(:, 1:to_read); % Trim the last block to the requested length.
+              else
+                  temp_dat = fread(fid, [h.nchannels to_read], r.dataformat) ;
+              end
 
               % The data is then scaled using the original routine.
               % In the original routine, the entire data set was scaled

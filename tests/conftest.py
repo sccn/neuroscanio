@@ -15,6 +15,7 @@ import scipy.io as sio
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 MATLAB_BATCH_DIR = REPO_ROOT / "tests" / "matlab"
+BLOCKED_CNT_CROPS = ((0, 3), (0, 227), (5, 7), (400, 400))
 _LFS_POINTER = b"version https://git-lfs.github.com/spec/v1"
 
 
@@ -528,6 +529,12 @@ def _build_preplanned_calls(
     ]
     for case in wrapper_cnt_cases:
         calls.append(("pop_loadcnt", case))
+    for sample1, ldnsamples in BLOCKED_CNT_CROPS:
+        args = (
+            int16_cnt, "dataformat", "int16", "scale", "off", "memmapfile", mat_fdt,
+            "sample1", float(sample1), "ldnsamples", float(ldnsamples),
+        )
+        calls.append(("loadcnt", args))
     calls.extend(
         [
             ("loadcnt", (int16_cnt, "dataformat", "int16", "scale", "off", "precision", "double")),
