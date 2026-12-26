@@ -14,6 +14,7 @@ import pytest
 import scipy.io as sio
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
+BLOCKED_CROPS = ((0, 3), (0, 5), (0, 227), (5, 7), (0, 1198))
 MATLAB_BATCH_DIR = REPO_ROOT / "tests" / "matlab"
 _LFS_POINTER = b"version https://git-lfs.github.com/spec/v1"
 
@@ -528,6 +529,9 @@ def _build_preplanned_calls(
     ]
     for case in wrapper_cnt_cases:
         calls.append(("pop_loadcnt", case))
+    for start, count in BLOCKED_CROPS:
+        args = (int16_cnt, "dataformat", "int16", "scale", "off", "sample1", float(start), "ldnsamples", float(count))
+        calls.append(("loadcnt", args))
     calls.extend(
         [
             ("loadcnt", (int16_cnt, "dataformat", "int16", "scale", "off", "precision", "double")),
@@ -585,6 +589,7 @@ def _build_preplanned_calls(
         s_eeg = ns_dir / "TESTEEG.EEG"
         suite_fdt = str(cnt_fix["matlab_suite_fdt"])
         if s_int32.is_file() and s_int16.is_file():
+            calls.append(("loadcnt", (str(s_int16), "dataformat", "int16", "sample1", 0.0, "ldnsamples", 1001.0)))
             suite_cases = [
                 (str(s_int32), "dataformat", "int32"),
                 (str(s_int32), "dataformat", "int32", "t1", 0.0, "lddur", 301.0),

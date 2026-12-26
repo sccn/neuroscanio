@@ -563,6 +563,7 @@ if type == 'cnt'
                       fread(fid, [h.channeloffset h.nchannels], r.dataformat)';
                   counter = counter + 1;
               end
+              dat(:, r.ldnsamples+1:end) = []; % the last block may extend past the requested samples
           end
           
           % ftell(fid)
