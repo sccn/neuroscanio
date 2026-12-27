@@ -111,6 +111,21 @@ else
     endtag=cntdataset.endtag;
 end
 
+% loadcnt uses numsamples to detect the sample width when the optional
+% trailing section is absent. Only correct full writes whose data fill
+% the space between the electrodes and the event table.
+if WriteOptions.header && WriteOptions.electrodes && WriteOptions.data && ...
+        ~WriteOptions.append && isempty(WriteOptions.ldnsamples) && isempty(WriteOptions.lddur)
+    bytes_per_sample = 2;
+    if strcmpi(WriteOptions.dataformat, 'int32')
+        bytes_per_sample = 4;
+    end
+    data_bytes = h.eventtablepos - (900 + 75*h.nchannels);
+    if data_bytes == size(dat, 2)*h.nchannels*bytes_per_sample
+        h.numsamples = size(dat, 2);
+    end
+end
+
 %% APPEND DATA?
 %   CNT character fields use one byte per character, even above 127.
 if WriteOptions.append
