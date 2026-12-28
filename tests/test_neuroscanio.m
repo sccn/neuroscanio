@@ -75,12 +75,19 @@ cleanup_tmp = onCleanup(@() delete_if_exists(tmp));
 writecnt(tmp, original, 'dataformat', fmt);
 copy = loadcnt(tmp, opts{:});
 assert(isequal(original.data, copy.data), 'CNT samples changed after writing %s.', cnt_file);
-assert(isequaln(original.header, copy.header), 'CNT header changed.');
+expected_header = original.header;
+expected_header.numsamples = size(original.data, 2);
+assert(isequaln(expected_header, copy.header), 'CNT header changed.');
 assert(isequaln(original.electloc, copy.electloc), 'CNT electrodes changed.');
 assert(isequaln(original.event, copy.event), 'CNT events changed.');
 if nargin == 2  % Changing the block size deliberately changes the file layout.
   n = original.header.eventtablepos;
-  assert(isequal(read_prefix(cnt_file, n), read_prefix(tmp, n)), 'CNT bytes before event table changed.');
+  expected = read_prefix(cnt_file, n);
+  if original.header.numsamples ~= expected_header.numsamples
+    % The four bytes at offset 864 hold the corrected little-endian count.
+    expected(865:868) = mod(floor(expected_header.numsamples ./ 256.^(0:3)), 256);
+  end
+  assert(isequal(expected, read_prefix(tmp, n)), 'CNT bytes before event table changed.');
 end
 
 writecnt(tmp, copy, 'dataformat', fmt);
@@ -88,6 +95,23 @@ second = loadcnt(tmp, opts{:});
 assert(isequal(original.data, second.data), 'CNT samples changed on second write.');
 
 if nargin == 2
+  % An inconsistent count can make automatic detection fall back to int16
+  % after a 32-bit file has lost its optional trailing section.
+  stale = copy;
+  n = size(copy.data, 2);
+  stale.header.numsamples = 2 * n + 1;
+  full_lengths = {{}, {'ldnsamples', n}, {'lddur', n / copy.header.rate}, ...
+                  {'ldnsamples', n, 'lddur', 0}};
+  for k = 1:numel(full_lengths)
+    length_opts = full_lengths{k};
+    writecnt(tmp, stale, 'dataformat', fmt, length_opts{:});
+    detected = loadcnt(tmp, 'precision', 'single');
+    assert(detected.header.numsamples == n, 'Wrong sample count on automatic reload.');
+    assert(strcmp(detected.dataformat, fmt), 'Wrong precision on automatic reload.');
+    assert(isequal(detected.data, copy.data), 'Automatic reload changed CNT samples.');
+    assert(isequaln(detected.event, copy.event), 'Automatic reload changed CNT events.');
+  end
+
   % Whole microvolts should survive conversion to counts and back.
   microvolts = round(original.data);
   for precision = {'int16', 'int32'}
