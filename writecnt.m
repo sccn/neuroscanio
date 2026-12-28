@@ -111,11 +111,18 @@ else
     endtag=cntdataset.endtag;
 end
 
+% Use the same requested length for the header and the data. An explicit
+% sample count takes precedence over the duration.
+if isempty(WriteOptions.ldnsamples) && ~isempty(WriteOptions.lddur)
+    WriteOptions.ldnsamples = round(WriteOptions.lddur*h.rate);
+end
+
 % loadcnt uses numsamples to detect the sample width when the optional
 % trailing section is absent. Only correct full writes whose data fill
 % the space between the electrodes and the event table.
 if WriteOptions.header && WriteOptions.electrodes && WriteOptions.data && ...
-        ~WriteOptions.append && isempty(WriteOptions.ldnsamples) && isempty(WriteOptions.lddur)
+        ~WriteOptions.append && ...
+        (isempty(WriteOptions.ldnsamples) || WriteOptions.ldnsamples == size(dat, 2))
     bytes_per_sample = 2;
     if strcmpi(WriteOptions.dataformat, 'int32')
         bytes_per_sample = 4;
@@ -403,10 +410,7 @@ if strcmpi(WriteOptions.dataformat, 'int16')
 else startpos = WriteOptions.t1*h.rate*4*h.nchannels;
 end
 if isempty(WriteOptions.ldnsamples)
-     if ~isempty(WriteOptions.lddur)
-          WriteOptions.ldnsamples = round(WriteOptions.lddur*h.rate); 
-     else WriteOptions.ldnsamples = nums;
-     end
+    WriteOptions.ldnsamples = nums;
 end
 
 % scaling data from microvolts

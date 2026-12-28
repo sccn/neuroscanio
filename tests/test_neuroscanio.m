@@ -98,12 +98,19 @@ if nargin == 2
   % An inconsistent count can make automatic detection fall back to int16
   % after a 32-bit file has lost its optional trailing section.
   stale = copy;
-  stale.header.numsamples = 2 * size(copy.data, 2) + 1;
-  writecnt(tmp, stale, 'dataformat', fmt);
-  detected = loadcnt(tmp, 'precision', 'single');
-  assert(strcmp(detected.dataformat, fmt), 'Wrong precision on automatic reload.');
-  assert(isequal(detected.data, copy.data), 'Automatic reload changed CNT samples.');
-  assert(isequaln(detected.event, copy.event), 'Automatic reload changed CNT events.');
+  n = size(copy.data, 2);
+  stale.header.numsamples = 2 * n + 1;
+  full_lengths = {{}, {'ldnsamples', n}, {'lddur', n / copy.header.rate}, ...
+                  {'ldnsamples', n, 'lddur', 0}};
+  for k = 1:numel(full_lengths)
+    length_opts = full_lengths{k};
+    writecnt(tmp, stale, 'dataformat', fmt, length_opts{:});
+    detected = loadcnt(tmp, 'precision', 'single');
+    assert(detected.header.numsamples == n, 'Wrong sample count on automatic reload.');
+    assert(strcmp(detected.dataformat, fmt), 'Wrong precision on automatic reload.');
+    assert(isequal(detected.data, copy.data), 'Automatic reload changed CNT samples.');
+    assert(isequaln(detected.event, copy.event), 'Automatic reload changed CNT events.');
+  end
 
   % Whole microvolts should survive conversion to counts and back.
   microvolts = round(original.data);
