@@ -554,6 +554,7 @@ def _build_preplanned_calls(
                 ("pop_loadcnt", (repo_cnt, "t1", 1.0, "lddur", 2.0)),
                 ("loadcnt", (repo_cnt, "sample1", 6000.0, "ldnsamples", 3500.0)),
                 ("pop_loadcnt", (repo_cnt, "sample1", 6000.0, "ldnsamples", 3500.0, "keystroke", "on")),
+                ("pop_loadcnt", (repo_cnt, "t1", 10.0, "lddur", 21.0)),
                 ("pop_loadcnt", (repo_cnt, "t1", 12.0, "lddur", 7.0)),
             ]
         )
@@ -674,6 +675,11 @@ def assert_same_eeg(actual: dict[str, Any], expected: dict[str, Any], *, label: 
 
 def assert_cnt_eeg(python_eeg: dict[str, Any], matlab_eeg: dict[str, Any], *, label: str) -> None:
     """Compare CNT EEG dicts accounting for MATLAB stringifying numeric event types before dropping EOF boundaries."""
+    for table in ("event", "urevent"):
+        python_fields = {frozenset(event) for event in python_eeg[table]}
+        matlab_fields = {frozenset(record) for record in mat_records(matlab_eeg[table])}
+        if python_fields != matlab_fields:
+            raise AssertionError(f"{label} {table} fields {python_fields} != {matlab_fields}")
     mat_ev = mat_events(matlab_eeg.get("event"))
     if any(isinstance(ev_type, str) for ev_type, _lat in mat_ev):
         events = [dict(event, type=str(event["type"])) for event in python_eeg["event"]]

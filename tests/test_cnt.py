@@ -279,10 +279,14 @@ def test_repository_data_test_cnt(
         eeg = pop_loadcnt(recording)
         assert (eeg["nbchan"], eeg["pnts"], eeg["srate"]) == (34, 270800, 500.0)
         assert len(eeg["event"]) == 320
+        assert {frozenset(e) for e in eeg["event"]} == {frozenset({"type", "latency", "urevent"})}
+        assert {frozenset(e) for e in eeg["urevent"]} == {frozenset({"type", "latency"})}
 
         eeg_keys = pop_loadcnt(recording, keystroke="on")
         assert len(eeg_keys["event"]) == 359
         assert "keypad2" in {str(e["type"]) for e in eeg_keys["event"]}
+        assert {frozenset(e) for e in eeg_keys["event"]} == {frozenset({"type", "latency", "urevent"})}
+        assert {frozenset(e) for e in eeg_keys["urevent"]} == {frozenset({"type", "latency"})}
 
         cnt_s = loadcnt(recording, sample1=500, ldnsamples=1000)
         cnt_t = loadcnt(recording, t1=1.0, lddur=2.0)
@@ -364,6 +368,11 @@ def test_repository_data_test_cnt(
             runner.call("loadcnt", rec_str, "sample1", 6000.0, "ldnsamples", 3500.0),
             label="data/test.cnt loadcnt cropped with events",
             filter_expected_events_in_range=True,
+        )
+        assert_cnt_eeg(
+            pop_loadcnt(recording, t1=10, lddur=21),
+            runner.call("pop_loadcnt", rec_str, "t1", 10.0, "lddur", 21.0),
+            label="data/test.cnt pop_loadcnt t1=10/lddur=21",
         )
         assert_cnt_eeg(
             pop_loadcnt(recording, t1=12.0, lddur=7.0),
@@ -542,7 +551,17 @@ def test_pop_loadcnt_dialog_spec(python_only: None) -> None:
 
 def test_cnt_event_latency_is_one_based_and_has_no_duration(python_only: None) -> None:
     event = _eeg_event(
-        {"stimtype": 1, "accept_ev1": 0, "offset": 10, "keypad_accept": 0, "keyboard": 0},
+        {
+            "stimtype": 1,
+            "accept_ev1": 0,
+            "offset": 10,
+            "keypad_accept": 0,
+            "keyboard": 0,
+            "code": 5,
+            "accuracy": 1,
+            "accept": 1,
+            "epochevent": 2,
+        },
         keystroke=False,
     )
     assert event == {"type": 1, "latency": 11.0}

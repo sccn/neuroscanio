@@ -5,6 +5,10 @@ dataset. Data are returned in microvolts with channel-major shape
 `(channels, samples)`, and event latencies are 1-based like other EEGPrep
 events.
 
+Events hold `type`, `latency`, and `urevent`, as in EEGLAB, and the other
+fields of the file (`code`, `accept`, `accuracy`, `epochevent`) are in the
+output of `loadcnt`.
+
 ```python
 from eegprep import pop_loadcnt
 
