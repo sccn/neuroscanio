@@ -114,7 +114,7 @@ if nargin < 1
     % Always pass the memmapfile paramter? 
     options = [ options ', ''memmapfile'', ''', result{7} '''' ] ;
 else
-	options = vararg2str(varargin);
+	options = [ ', ' vararg2str(varargin) ]; % leading comma, as in the menu branch
 end
 
 % load datas

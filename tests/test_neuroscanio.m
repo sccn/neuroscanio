@@ -27,6 +27,11 @@ EEG_crop = pop_loadcnt(cnt_file, 'sample1', 500, 'ldnsamples', 1000);
 assert(EEG_crop.pnts == 1000, 'Expected 1000 cropped samples.');
 assert(isequal(EEG_crop.data, EEG_cnt.data(:, 501:1500)), 'Cropped CNT samples mismatch.');
 
+% The returned command must run and load the same dataset.
+assert(strcmp(com_cnt, sprintf('EEG = pop_loadcnt(''%s'');', cnt_file)), 'Command without options changed.');
+check_history(cnt_file, 'dataformat', 'auto');
+check_history(cnt_file, 'keystroke', 'on', 'sample1', 500, 'ldnsamples', 1000);
+
 tmp_eeg = [tempname '.eeg'];
 cleanup_tmp = onCleanup(@() delete_if_exists(tmp_eeg));
 write_fixture_eeg(tmp_eeg);
@@ -60,6 +65,13 @@ else
 end
 
 fprintf('test_neuroscanio: PASSED\n');
+end
+
+function check_history(cnt_file, varargin)
+[expected, com] = pop_loadcnt(cnt_file, varargin{:});
+EEG = [];
+eval(com); % assigns EEG
+assert(isequaln(EEG, expected), 'Replayed command loads another dataset: %s', com);
 end
 
 function check_roundtrip(cnt_file, fmt, block_size)
