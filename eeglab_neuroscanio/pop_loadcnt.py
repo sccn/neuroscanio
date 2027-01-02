@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from copy import deepcopy
 from pathlib import Path
 from typing import Any
 
@@ -124,14 +123,10 @@ def _eeg_event(event: dict[str, Any], *, keystroke: bool) -> dict[str, Any] | No
         event_type = f"keypad{int(event['keypad_accept'])}"
     else:
         event_type = f"keyboard{int(event['keyboard'])}"
-    result: dict[str, Any] = {
+    return {
         "type": event_type,
         "latency": float(event["offset"]) + 1,
     }
-    for key in ("code", "accuracy", "accept", "epochevent"):
-        if key in event:
-            result[key] = deepcopy(event[key])
-    return result
 
 
 def _history_command(path: Path, options: dict[str, Any]) -> str:
